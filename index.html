@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NS Chat</title>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto;
+background:url("https://i.ibb.co/7QpKsCX/animegirl.jpg") center/cover fixed;
+}
+
+/* GLASS OVERLAY */
+.overlay{
+background:rgba(255,192,203,0.25);
+backdrop-filter: blur(8px);
+min-height:100vh;
+}
+
+/* HEADER */
+.header{
+padding:16px;
+font-weight:700;
+color:#ff2d87;
+background:rgba(255,255,255,0.6);
+backdrop-filter: blur(10px);
+}
+
+/* STATUS */
+.status{
+font-size:12px;
+color:#ff2d87;
+}
+
+/* CHAT */
+.chat{
+height:70vh;
+overflow:auto;
+padding:12px;
+}
+
+/* MESSAGE */
+.msg{
+background:rgba(255,255,255,0.85);
+padding:12px;
+margin:10px;
+border-radius:20px;
+max-width:75%;
+position:relative;
+box-shadow:0 4px 12px rgba(0,0,0,0.15);
+}
+
+/* REPLY */
+.replyBox{
+font-size:12px;
+border-left:3px solid #ff2d87;
+padding-left:6px;
+margin-bottom:6px;
+}
+
+/* REACTION */
+.reactBubble{
+position:absolute;
+bottom:-12px;
+right:12px;
+background:white;
+border-radius:12px;
+padding:2px 8px;
+box-shadow:0 2px 8px rgba(0,0,0,0.2);
+}
+
+/* INPUT */
+.sendBox{
+display:flex;
+padding:10px;
+background:rgba(255,255,255,0.8);
+position:fixed;
+bottom:0;
+width:100%;
+backdrop-filter: blur(10px);
+}
+
+input{
+flex:1;
+padding:12px;
+border-radius:20px;
+border:1px solid #ffb6c1;
+}
+
+/* BUTTON */
+button{
+margin-left:6px;
+padding:10px 14px;
+border:none;
+border-radius:20px;
+background:#ff2d87;
+color:white;
+}
+
+/* REACTION MENU */
+.reactMenu{
+position:fixed;
+bottom:90px;
+left:50%;
+transform:translateX(-50%);
+background:white;
+padding:8px 14px;
+border-radius:30px;
+box-shadow:0 5px 20px rgba(0,0,0,0.3);
+display:none;
+gap:10px;
+}
+
+.reactMenu span{
+font-size:24px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="overlay">
+
+<div class="header">
+NS Chat  
+<div id="status" class="status">Offline</div>
+<div id="typing" class="status"></div>
+</div>
+
+<div id="chat" class="chat"></div>
+
+<div class="sendBox">
+<input id="msg" placeholder="Message..." oninput="typingUpdate()">
+<button onclick="sendMsg()">Send</button>
+<button onclick="clearChat()">Clear</button>
+</div>
+
+</div>
+
+<div id="menu" class="reactMenu">
+<span onclick="reactSel('😭')">😭</span>
+<span onclick="reactSel('😒')">😒</span>
+<span onclick="reactSel('👍')">👍</span>
+<span onclick="reactSel('❤️')">❤️</span>
+<span onclick="reactSel('😂')">😂</span>
+<span onclick="replySel()">↩</span>
+<span onclick="deleteSel()">🗑</span>
+</div>
+
+<script>
+
+var firebaseConfig={
+databaseURL:"https://ns-chat-e7adb-default-rtdb.firebaseio.com/"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+var db=firebase.database();
+var chatRef=db.ref("chat");
+var typingRef=db.ref("typing");
+var statusRef=db.ref("status");
+
+var user=prompt("Username");
+var replyMsg="";
+var selectedMsgId="";
+var selectedMsgText="";
+
+/* ONLINE STATUS */
+statusRef.child(user).set("online");
+window.onbeforeunload=()=>statusRef.child(user).set("offline");
+
+statusRef.on("value",snap=>{
+let txt="";
+snap.forEach(s=>{
+txt+=s.key+":"+s.val()+" ";
+});
+status.innerText=txt;
+});
+
+/* TYPING */
+function typingUpdate(){
+typingRef.set(user+" typing...");
+setTimeout(()=>typingRef.set(""),1500);
+}
+
+typingRef.on("value",snap=>{
+typing.innerText=snap.val();
+});
+
+/* SEND */
+function sendMsg(){
+let msg=msgBox().value.trim();
+if(!msg) return;
+
+chatRef.push({
+user:user,
+msg:msg,
+reply:replyMsg,
+react:"",
+time:Date.now()
+});
+
+replyMsg="";
+msgBox().value="";
+}
+
+/* LOAD */
+chatRef.on("value",snap=>{
+chat.innerHTML="";
+
+snap.forEach(c=>{
+let d=c.val();
+
+let div=document.createElement("div");
+div.className="msg";
+
+let replyHTML=d.reply?`<div class="replyBox">${d.reply}</div>`:"";
+let reactHTML=d.react?`<div class="reactBubble">${d.react}</div>`:"";
+
+div.innerHTML=
+replyHTML+
+`<b>${d.user}</b><br>${d.msg}`+
+reactHTML;
+
+/* HOLD */
+div.oncontextmenu=e=>{
+e.preventDefault();
+openMenu(c.key,d.msg);
+};
+
+chat.appendChild(div);
+});
+
+chat.scrollTop=chat.scrollHeight;
+});
+
+/* MENU */
+function openMenu(id,msg){
+selectedMsgId=id;
+selectedMsgText=msg;
+menu.style.display="flex";
+}
+
+function reactSel(r){
+chatRef.child(selectedMsgId).update({react:r});
+menu.style.display="none";
+}
+
+function replySel(){
+replyMsg=selectedMsgText;
+menu.style.display="none";
+}
+
+function deleteSel(){
+chatRef.child(selectedMsgId).remove();
+menu.style.display="none";
+}
+
+function clearChat(){
+if(confirm("Clear full chat?")) chatRef.remove();
+}
+
+function msgBox(){ return document.getElementById("msg"); }
+
+document.body.onclick=()=> menu.style.display="none";
+
+</script>
+
+</body>
+</html>
